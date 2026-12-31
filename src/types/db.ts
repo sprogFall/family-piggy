@@ -2,6 +2,7 @@
 
 import { DEFAULT_CURRENCY, isCurrencyCode } from '@/domain/currency';
 import { MAX_TRANSACTION_IMAGES } from '@/domain/transaction-images';
+import { isWalletKind } from '@/domain/wallet';
 import type {
   Category,
   Family,
@@ -12,6 +13,8 @@ import type {
   Tag,
   Transaction,
   TransactionAttributes,
+  TransactionEntryType,
+  UserWallet,
 } from './domain';
 
 export interface ProfileRow {
@@ -65,7 +68,11 @@ export interface TagRow {
 export interface TransactionRow {
   id: string;
   ledger_id: string;
-  category_id: string;
+  /** 普通收支有分类；转账与余额校准为 null */
+  category_id: string | null;
+  entry_type?: string | null;
+  wallet_id?: string | null;
+  to_wallet_id?: string | null;
   kind: 'expense' | 'income';
   /** Postgres bigint 经 supabase-js 可能返回 string */
   amount: number | string;
@@ -78,6 +85,13 @@ export interface TransactionRow {
   images: unknown;
   occurred_at: string;
   created_by: string;
+}
+
+export interface UserWalletRow {
+  owner_id: string;
+  kind: string;
+  initial_balance: number | string;
+  initial_at: string;
 }
 
 export interface RecurringRuleRow {
@@ -169,10 +183,16 @@ const toStringArray = (value: unknown): string[] =>
 const toTransactionImages = (value: unknown): string[] =>
   toStringArray(value).slice(0, MAX_TRANSACTION_IMAGES);
 
+const toEntryType = (value: string | null | undefined): TransactionEntryType =>
+  value === 'transfer' || value === 'adjustment' ? value : 'normal';
+
 export const toTransaction = (row: TransactionRow): Transaction => ({
   id: row.id,
   ledgerId: row.ledger_id,
-  categoryId: row.category_id,
+  categoryId: row.category_id ?? null,
+  entryType: toEntryType(row.entry_type),
+  walletId: isWalletKind(row.wallet_id) ? row.wallet_id : null,
+  toWalletId: isWalletKind(row.to_wallet_id) ? row.to_wallet_id : null,
   kind: row.kind,
   amount: Number(row.amount),
   currency: isCurrencyCode(row.currency) ? row.currency : DEFAULT_CURRENCY,
@@ -183,6 +203,15 @@ export const toTransaction = (row: TransactionRow): Transaction => ({
   occurredAt: row.occurred_at,
   createdBy: row.created_by,
 });
+
+export const toUserWallet = (row: UserWalletRow): UserWallet | null =>
+  isWalletKind(row.kind)
+    ? {
+        kind: row.kind,
+        initialBalance: Number(row.initial_balance ?? 0),
+        initialAt: row.initial_at,
+      }
+    : null;
 
 const toRecurringSchedule = (row: RecurringRuleRow): RecurringSchedule => {
   if (row.frequency === 'weekly') {

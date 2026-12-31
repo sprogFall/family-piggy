@@ -56,10 +56,10 @@ const INITIAL_DATE = '2024-05-01T10:00:00.000Z';
 const navigation = { goBack: jest.fn(), replace: jest.fn() };
 const route = { params: { initialDate: INITIAL_DATE } };
 
-const renderScreen = () =>
+const renderScreen = (params: Record<string, unknown> = route.params) =>
   render(
     <SafeAreaProvider initialMetrics={METRICS}>
-      <AddTransactionScreen navigation={navigation as never} route={route as never} />
+      <AddTransactionScreen navigation={navigation as never} route={{ params } as never} />
     </SafeAreaProvider>,
   );
 
@@ -67,6 +67,9 @@ const createdTransaction: Transaction = {
   id: 't1',
   ledgerId: 'l1',
   categoryId: 'c1',
+  entryType: 'normal',
+  walletId: null,
+  toWalletId: null,
   kind: 'expense',
   amount: 12300,
   currency: 'CNY',
@@ -97,6 +100,65 @@ describe('AddTransactionScreen', () => {
     useRecurringRuleStore.setState({ byLedger: {} });
     useSettingsStore.setState({ fontScale: DEFAULT_FONT_SCALE, currency: 'CNY' });
     useThemeStore.setState({ mode: 'light', systemScheme: 'light', scheme: 'light' });
+  });
+
+  it('钱包默认选中上次使用项，可切换记忆与再次点击取消关联', async () => {
+    useSettingsStore.setState({ wallet: 'credit' });
+    renderScreen();
+
+    expect(screen.getByLabelText('信用卡').props.accessibilityState).toEqual(
+      expect.objectContaining({ selected: true }),
+    );
+    fireEvent.press(screen.getByLabelText('微信'));
+    expect(useSettingsStore.getState().wallet).toBe('wechat');
+
+    fireEvent.press(screen.getByText('5'));
+    fireEvent.press(screen.getByText('餐饮'));
+    fireEvent.press(screen.getByText('完成'));
+    await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+    expect(createMock.mock.calls[0][0]).toMatchObject({ walletId: 'wechat', entryType: 'normal' });
+  });
+
+  it('切换到转账页后隐藏分类与报销，提交生成不计收支的转账流水', async () => {
+    useSettingsStore.setState({ wallet: 'alipay' });
+    renderScreen();
+
+    fireEvent.press(screen.getByText('转账'));
+    expect(screen.queryByText('餐饮')).toBeNull();
+    expect(screen.queryByLabelText('报销')).toBeNull();
+
+    fireEvent.press(screen.getByText('2'));
+    fireEvent.press(screen.getByText('0'));
+    fireEvent.press(screen.getByText('0'));
+    fireEvent.press(screen.getByText('完成'));
+
+    await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+    expect(createMock.mock.calls[0][0]).toMatchObject({
+      entryType: 'transfer',
+      categoryId: null,
+      walletId: 'alipay',
+      toWalletId: 'debit',
+      amount: 20000,
+    });
+    expect(navigation.goBack).toHaveBeenCalled();
+  });
+
+  it('信用卡还款预填：直达转账页并带出转出/转入与欠款金额', async () => {
+    renderScreen({
+      initialTab: 'transfer',
+      fromWallet: 'debit',
+      toWallet: 'credit',
+      initialAmount: '3000',
+    });
+
+    fireEvent.press(screen.getByText('完成'));
+    await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+    expect(createMock.mock.calls[0][0]).toMatchObject({
+      entryType: 'transfer',
+      walletId: 'debit',
+      toWalletId: 'credit',
+      amount: 300000,
+    });
   });
 
   it('「再记一笔」保存当前流水，并用上一笔日期打开新的记账页', async () => {

@@ -9,6 +9,7 @@ import {
   transactionService,
 } from '@/services/transaction.service';
 import { useAuthStore } from '@/stores/auth.store';
+import { useWalletStore } from './wallet.store';
 import type {
   CreateTransactionInput,
   Transaction,
@@ -224,12 +225,15 @@ export const useTransactionStore = create<TransactionState>((set, get) => {
       patchLedgerBuckets(input.ledgerId, (list) =>
         sortByTimeDesc([...list.filter((t) => t.id !== tx.id), tx]),
       );
+      useWalletStore.getState().upsertEntry(tx);
       persistSnapshot();
       return tx;
     },
 
     update: async (id, ledgerId, patch) => {
       await transactionService.update(id, patch);
+      // 改钱包、改类型或跨月移动都可能改变桶归属与余额：同步刷新本人钱包流水缓存
+      void useWalletStore.getState().refreshEntries();
       // 不在重拉前删除本地快照：重拉成功才用服务端数据替换，失败时保留旧数据并置 error。
       // 跨月修改仍由这里重拉各已加载桶完成：旧月桶查不到该流水即被移除，新月桶会补上。
       const state = get();
@@ -260,10 +264,12 @@ export const useTransactionStore = create<TransactionState>((set, get) => {
     remove: async (id, ledgerId) => {
       await transactionService.remove(id);
       patchLedgerBuckets(ledgerId, (list) => list.filter((t) => t.id !== id));
+      useWalletStore.getState().removeEntry(id);
       persistSnapshot();
     },
 
     upsertLocal: (ledgerId, tx) => {
+      useWalletStore.getState().upsertEntry(tx);
       patchLedgerBuckets(ledgerId, (list) => {
         const without = list.filter((t) => t.id !== tx.id);
         return sortByTimeDesc(without);
@@ -299,6 +305,7 @@ export const useTransactionStore = create<TransactionState>((set, get) => {
     },
 
     deleteLocal: (ledgerId, id) => {
+      useWalletStore.getState().removeEntry(id);
       patchLedgerBuckets(ledgerId, (list) => list.filter((t) => t.id !== id));
       persistSnapshot();
     },

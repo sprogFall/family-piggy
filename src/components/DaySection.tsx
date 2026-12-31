@@ -51,11 +51,21 @@ export const DaySection = ({
         </View>
       </View>
       {group.transactions.map((tx) => {
-        const category = categoryById.get(tx.categoryId);
+        const category = tx.categoryId !== null ? categoryById.get(tx.categoryId) : undefined;
+        const isTransfer = tx.entryType === 'transfer';
+        const isAdjustment = tx.entryType === 'adjustment';
         const commonProps = {
           transaction: tx,
-          categoryName: category?.name ?? '未知分类',
-          iconKey: category?.icon ?? 'ellipsis-horizontal',
+          categoryName: isTransfer
+            ? '转账'
+            : isAdjustment
+              ? '余额调整'
+              : (category?.name ?? '未知分类'),
+          iconKey: isTransfer
+            ? 'swap-horizontal'
+            : isAdjustment
+              ? 'wallet'
+              : (category?.icon ?? 'ellipsis-horizontal'),
           tagNames: tx.tagNames,
           showTime: true,
           createdByName: creatorNameOf?.(tx) ?? null,
@@ -70,7 +80,9 @@ export const DaySection = ({
             onEdit={() => onEdit?.(tx)}
             onDelete={() => onDelete?.(tx)}
             onReimburse={
-              onReimburse ? (reimbursed) => onReimburse(tx, reimbursed) : undefined
+              onReimburse && !isTransfer && !isAdjustment
+                ? (reimbursed) => onReimburse(tx, reimbursed)
+                : undefined
             }
           />
         );

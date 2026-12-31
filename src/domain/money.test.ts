@@ -4,6 +4,7 @@ import {
   formatMoney,
   formatRatio,
   parseAmountToCents,
+  parseNonNegativeCents,
 } from './money';
 
 describe('parseAmountToCents', () => {
@@ -95,5 +96,17 @@ describe('formatCompactMoney', () => {
     expect(formatCompactMoney(1_000_000, 'CNY')).toBe('¥1万');
     expect(formatCompactMoney(1_200_000, 'CNY')).toBe('¥1.2万');
     expect(formatCompactMoney(-5_200_000, 'CNY')).toBe('-¥5.2万');
+  });
+});
+
+describe('parseNonNegativeCents（允许 0）', () => {
+  it('支持 0 与两位小数，拒绝负数与非法格式', () => {
+    expect(parseNonNegativeCents('0')).toBe(0);
+    expect(parseNonNegativeCents('0.00')).toBe(0);
+    expect(parseNonNegativeCents('12.5')).toBe(1250);
+    expect(parseNonNegativeCents('1,234.56')).toBe(123456);
+    expect(parseNonNegativeCents('-1')).toBeNull();
+    expect(parseNonNegativeCents('')).toBeNull();
+    expect(parseNonNegativeCents('1.234')).toBeNull();
   });
 });

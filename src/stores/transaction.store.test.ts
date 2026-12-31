@@ -3,10 +3,12 @@ jest.mock('@/services/transaction.service', () => ({
     listMonth: jest.fn(),
     create: jest.fn(),
     createMany: jest.fn(),
+    listWalletEntries: jest.fn(async () => []),
     update: jest.fn(),
     remove: jest.fn(),
   },
   subscribeTransactions: jest.fn(() => jest.fn()),
+  subscribeWalletTransactions: jest.fn(() => jest.fn()),
 }));
 
 jest.mock('@/stores/auth.store', () => ({
@@ -33,6 +35,7 @@ const tx = (id: string, day: number, overrides: Partial<Transaction> = {}): Tran
   id,
   ledgerId: 'l1',
   categoryId: 'c1',
+  entryType: 'normal', walletId: null, toWalletId: null,
   kind: 'expense',
   amount: 100,
   currency: 'CNY',
@@ -89,6 +92,7 @@ describe('useTransactionStore', () => {
     const created = await useTransactionStore.getState().add({
       ledgerId: 'l1',
       categoryId: 'c1',
+      entryType: 'normal', walletId: null, toWalletId: null,
       kind: 'expense',
       amount: 500,
       currency: 'USD',
@@ -427,5 +431,40 @@ describe('任意周期统计', () => {
     expect(selectPeriodTransactions(state, 'missing', PERIOD_KEY)).toBe(
       selectPeriodTransactions(state, 'missing', PERIOD_KEY),
     );
+  });
+});
+
+describe('transaction.store 与钱包缓存联动', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useTransactionStore.setState({ ownerId: 'u1', buckets: {}, periodBuckets: {} });
+  });
+
+  it('add 关联钱包后立即写入钱包缓存，remove 后移除', async () => {
+    const { useWalletStore } = require('./wallet.store');
+    useWalletStore.getState().reset();
+    useWalletStore.setState({ ownerId: 'u1' });
+    const created = tx('w1', 20, { walletId: 'alipay' });
+    txMock.create.mockResolvedValue(created);
+    txMock.remove.mockResolvedValue(undefined);
+
+    await useTransactionStore.getState().add({
+      ledgerId: 'l1',
+      categoryId: 'c1',
+      entryType: 'normal',
+      walletId: 'alipay',
+      kind: 'expense',
+      amount: 100,
+      currency: 'CNY',
+      tagNames: [],
+      note: '',
+      attributes: { reimbursement: false },
+      images: [],
+      occurredAt: created.occurredAt,
+    });
+    expect(useWalletStore.getState().entries.map((item: Transaction) => item.id)).toEqual(['w1']);
+
+    await useTransactionStore.getState().remove('w1', 'l1');
+    expect(useWalletStore.getState().entries).toEqual([]);
   });
 });

@@ -14,6 +14,7 @@ const tx = (currency: CurrencyCode, occurredAt: string): Transaction => ({
   id: `${currency}-${occurredAt}`,
   ledgerId: 'l1',
   categoryId: 'c1',
+  entryType: 'normal', walletId: null, toWalletId: null,
   kind: 'expense',
   amount: 100,
   currency,

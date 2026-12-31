@@ -7,6 +7,11 @@ import type { Transaction, TxKind } from '@/types/domain';
 import { dominantCurrency, type CurrencyCode } from './currency';
 import { dayKeyOf, dayLabelOf, daysInMonth, type MonthRef } from './dates';
 import { isReimbursed } from './reimbursement';
+import { isNormalTransaction } from './wallet';
+
+/** 过滤出计入收支口径的普通流水（转账与余额校准不计入） */
+export const onlyNormalTransactions = (transactions: Transaction[]): Transaction[] =>
+  transactions.filter(isNormalTransaction);
 
 export interface Summary {
   expense: number;
@@ -30,7 +35,7 @@ export const monthSummary = (
   let expense = 0;
   let income = 0;
   for (const tx of transactions) {
-    if (tx.currency !== currency) continue;
+    if (!isNormalTransaction(tx) || tx.currency !== currency) continue;
     if (tx.kind === 'expense') {
       // 已报销的支出由公司 / 他人承担，不属于自己的消费，不计入总消费与结余
       if (isReimbursed(tx)) continue;
@@ -83,7 +88,7 @@ export const groupByDay = (transactions: Transaction[]): DayGroup[] => {
     group.currency = dominantCurrency(group.transactions);
     // 不跨币种相加：当日汇总只统计主币种，其余币种仍按各自符号展示在明细行
     for (const tx of group.transactions) {
-      if (tx.currency !== group.currency) continue;
+      if (!isNormalTransaction(tx) || tx.currency !== group.currency) continue;
       if (tx.kind === 'expense') {
         // 与月度汇总同口径：已报销支出不计入当天小计，但笔数仍照常统计
         if (isReimbursed(tx)) continue;
@@ -113,7 +118,7 @@ export const breakdown = (
   const sums = new Map<string, number>();
   let total = 0;
   for (const tx of transactions) {
-    if (tx.kind !== kind) continue;
+    if (!isNormalTransaction(tx) || tx.kind !== kind || tx.categoryId === null) continue;
     sums.set(tx.categoryId, (sums.get(tx.categoryId) ?? 0) + tx.amount);
     total += tx.amount;
   }
@@ -169,7 +174,7 @@ export const trendByDay = (
     income: 0,
   }));
   for (const tx of transactions) {
-    if (tx.currency !== currency) continue;
+    if (!isNormalTransaction(tx) || tx.currency !== currency) continue;
     const day = new Date(tx.occurredAt).getDate();
     const point = points[day - 1];
     if (!point) continue;
@@ -200,6 +205,7 @@ export const distribution = (
   const map = new Map<string, { amount: number; count: number }>();
   let total = 0;
   for (const tx of transactions) {
+    if (!isNormalTransaction(tx) || tx.categoryId === null) continue;
     if (mode !== 'all' && tx.kind !== mode) continue;
     const current = map.get(tx.categoryId) ?? { amount: 0, count: 0 };
     current.amount += tx.amount;
@@ -310,7 +316,7 @@ export const trendInRange = (
   }
 
   for (const tx of transactions) {
-    if (tx.currency !== currency) continue;
+    if (!isNormalTransaction(tx) || tx.currency !== currency) continue;
     const date = new Date(tx.occurredAt);
     if (date.getTime() < start.getTime() || date.getTime() >= end.getTime()) continue;
     const key = useMonth

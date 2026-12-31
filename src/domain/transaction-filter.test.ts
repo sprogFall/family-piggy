@@ -13,6 +13,7 @@ const tx = (
   id,
   ledgerId: 'l1',
   categoryId: 'c1',
+  entryType: 'normal', walletId: null, toWalletId: null,
   kind: 'expense',
   amount: 100,
   currency: 'CNY',
@@ -63,9 +64,9 @@ describe('transaction-filter', () => {
 
   it('支持按分类名 / 标签名做关键词搜索', () => {
     const list = [
-      tx('t1', { categoryId: 'c1', tagNames: ['午餐'] }),
+      tx('t1', { categoryId: 'c1', entryType: 'normal', walletId: null, toWalletId: null, tagNames: ['午餐'] }),
       tx('t2', { categoryId: 'c2', tagNames: ['奶茶'] }),
-      tx('t3', { categoryId: 'c1', tagNames: [] }),
+      tx('t3', { categoryId: 'c1', entryType: 'normal', walletId: null, toWalletId: null, tagNames: [] }),
     ];
     const byCategory = filterTransactions(
       list,
@@ -87,5 +88,44 @@ describe('transaction-filter', () => {
       categoryNameOf,
     );
     expect(byCategoryKeyword.map((item) => item.id)).toEqual(['t1', 't3']);
+  });
+});
+
+describe('钱包与转账筛选', () => {
+  it('按钱包筛选同时命中从该桶支出/收入与转入/转出该桶的转账', () => {
+    const list = [
+      tx('spend', { walletId: 'alipay' }),
+      tx('transfer-in', { entryType: 'transfer', categoryId: null, walletId: 'debit', toWalletId: 'alipay' }),
+      tx('other', { walletId: 'wechat' }),
+      tx('unassigned', { walletId: null }),
+    ];
+    const filtered = filterTransactions(
+      list,
+      { type: 'all', kind: 'all', createdBy: 'all', keyword: '', wallet: 'alipay' },
+      categoryNameOf,
+    );
+    expect(filtered.map((item) => item.id)).toEqual(['spend', 'transfer-in']);
+  });
+
+  it('按支出/收入筛选时不混入转账与余额校准；keyword 搜索兼容 categoryId 为空', () => {
+    const list = [
+      tx('expense', { kind: 'expense', walletId: 'credit' }),
+      tx('transfer', { kind: 'expense', entryType: 'transfer', categoryId: null, walletId: 'credit', toWalletId: 'debit' }),
+      tx('adj', { kind: 'expense', entryType: 'adjustment', categoryId: null, walletId: 'credit' }),
+      tx('credit-kw', { kind: 'expense', walletId: 'credit', tagNames: ['信用卡还款'] }),
+    ];
+    const expenseOnly = filterTransactions(
+      list,
+      { type: 'all', kind: 'expense', createdBy: 'all', keyword: '' },
+      categoryNameOf,
+    );
+    expect(expenseOnly.map((item) => item.id)).toEqual(['expense', 'credit-kw']);
+
+    const byKeyword = filterTransactions(
+      list,
+      { type: 'all', kind: 'all', createdBy: 'all', keyword: '信用卡' },
+      categoryNameOf,
+    );
+    expect(byKeyword.map((item) => item.id)).toEqual(['credit-kw']);
   });
 });

@@ -151,3 +151,20 @@ describe('TransactionExtrasFields', () => {
     expect(onImagesChange).toHaveBeenCalledWith([{ id: '2', uri: 'b', remote: true }]);
   });
 });
+
+it('showReimbursement=false 时隐藏报销开关但保留备注与图片', () => {
+  render(
+    <TransactionExtrasFields
+      note=""
+      onNoteChange={jest.fn()}
+      reimbursement={false}
+      onReimbursementChange={jest.fn()}
+      showReimbursement={false}
+      images={[]}
+      onImagesChange={jest.fn()}
+    />,
+  );
+  expect(screen.queryByLabelText('报销')).toBeNull();
+  expect(screen.getByLabelText('备注')).toBeTruthy();
+  expect(screen.getByLabelText('添加图片')).toBeTruthy();
+});

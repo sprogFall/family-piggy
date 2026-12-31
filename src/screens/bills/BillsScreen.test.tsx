@@ -56,6 +56,7 @@ const txMock = transactionService as jest.Mocked<typeof transactionService>;
 const transaction = (partial: Partial<Transaction> & { id: string }): Transaction => ({
   ledgerId: 'l1',
   categoryId: 'c1',
+  entryType: 'normal', walletId: null, toWalletId: null,
   kind: 'expense',
   amount: 1230,
   currency: 'CNY',
@@ -222,4 +223,39 @@ describe('BillsScreen', () => {
       reimbursement: true,
     });
   });
+});
+
+it('按钱包筛选显示该桶相关流水，且月汇总不把转账算进支出/收入', () => {
+  useTransactionStore.setState({
+    buckets: {
+      [BUCKET_KEY]: {
+        status: 'ready',
+        transactions: [
+          transaction({ id: 'ali', walletId: 'alipay', amount: 1230 }),
+          transaction({ id: 'wx', walletId: 'wechat', amount: 45600 }),
+          transaction({
+            id: 'tr',
+            entryType: 'transfer',
+            categoryId: null,
+            walletId: 'alipay',
+            toWalletId: 'credit',
+            amount: 500000,
+          }),
+        ],
+      },
+    },
+    periodBuckets: {},
+  });
+
+  renderScreen();
+
+  // 顶部月汇总只算两笔普通支出 12.30 + 456.00 = 468.30，不把 5000 转账算进去
+  expect(screen.getByText('¥468.30')).toBeTruthy();
+
+  fireEvent.press(screen.getByText('筛选'));
+  fireEvent.press(screen.getByLabelText('钱包筛选-支付宝'));
+
+  // 筛选后列表只留支付宝那笔 12.30（顶部汇总仍是全月 468.30），微信 456.00 消失
+  expect(screen.getAllByText('¥12.30')).toHaveLength(1);
+  expect(screen.queryByText('¥456.00')).toBeNull();
 });

@@ -1,6 +1,7 @@
 import type { NavigatorScreenParams } from '@react-navigation/native';
 
 import type { CurrencyCode } from '@/domain/currency';
+import type { WalletKind } from '@/domain/wallet';
 
 export type TabParamList = {
   Home: undefined;
@@ -25,8 +26,16 @@ export type RootStackParamList = {
         recurringRuleId?: string;
         startRecurring?: boolean;
         initialDate?: string;
+        /** 打开时默认选中的页签（如从钱包卡片点「转账」「还款」直达转账） */
+        initialTab?: 'expense' | 'income' | 'transfer';
+        fromWallet?: WalletKind;
+        toWallet?: WalletKind;
+        /** 预填金额（元字符串，如信用卡还款预填当前欠款） */
+        initialAmount?: string;
       }
     | undefined;
+  /** 某个固定钱包桶的明细：余额、校准、期初设置与该桶流水 */
+  WalletDetail: { kind: WalletKind };
   /** 账单预览：删除 / 修改入口 */
   TransactionPreview: { transactionId: string };
   /** 统计页分类下钻：在统计时的周期 / 成员 / 币种条件下查看该分类明细 */

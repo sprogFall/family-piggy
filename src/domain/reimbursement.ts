@@ -8,9 +8,11 @@
  */
 
 import type { Transaction } from '@/types/domain';
+import { isNormalTransaction } from './wallet';
 
 /** 该笔是否为「待报销」：可报销的支出且尚未报销 */
 export const isReimbursementEligible = (transaction: Transaction): boolean =>
+  isNormalTransaction(transaction) &&
   transaction.kind === 'expense' &&
   transaction.attributes.reimbursement === true &&
   transaction.attributes.reimbursed !== true;
@@ -20,7 +22,9 @@ export const isReimbursementEligible = (transaction: Transaction): boolean =>
  * 「待报销」用于筛选待办，已报销的仍需提供取消报销入口，故两者判定不同。
  */
 export const canMarkReimbursed = (transaction: Transaction): boolean =>
-  transaction.kind === 'expense' && transaction.attributes.reimbursement === true;
+  isNormalTransaction(transaction) &&
+  transaction.kind === 'expense' &&
+  transaction.attributes.reimbursement === true;
 
 /** 该笔是否已报销 */
 export const isReimbursed = (transaction: Transaction): boolean =>

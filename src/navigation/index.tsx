@@ -28,6 +28,7 @@ import { RegisterScreen } from '@/screens/auth/RegisterScreen';
 import { SettingsScreen } from '@/screens/settings/SettingsScreen';
 import { StatsScreen } from '@/screens/stats/StatsScreen';
 import { TransactionPreviewScreen } from '@/screens/transaction/TransactionPreviewScreen';
+import { WalletDetailScreen } from '@/screens/wallet/WalletDetailScreen';
 import {
   fontSize,
   makeStyles,
@@ -158,6 +159,11 @@ export const MainNavigator = () => (
     <RootStack.Screen name="LedgerManager" component={LedgerManagerScreen} />
     <RootStack.Screen name="RecurringRuleManager" component={RecurringRuleManagerScreen} />
     <RootStack.Screen name="Budget" component={BudgetScreen} />
+    <RootStack.Screen
+      name="WalletDetail"
+      component={WalletDetailScreen}
+      options={{ animation: 'slide_from_right' }}
+    />
     <RootStack.Screen name="Export" component={ExportScreen} />
     <RootStack.Screen name="Import" component={ImportScreen} />
     <RootStack.Screen name="FamilyHub" component={FamilyHubScreen} />

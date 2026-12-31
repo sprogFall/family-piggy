@@ -16,6 +16,14 @@ export const parseAmountToCents = (input: string): number | null => {
   return cents > 0 ? cents : null;
 };
 
+/** 解析非负「元」金额为整数分：允许 0（用于期初余额与校准到 0） */
+export const parseNonNegativeCents = (input: string): number | null => {
+  const s = input.trim().replace(/,/g, '');
+  if (!/^\d{1,9}(\.\d{1,2})?$/.test(s)) return null;
+  const [yuan, fen = ''] = s.split('.');
+  return Number(yuan) * 100 + Number((fen + '00').slice(0, 2));
+};
+
 export interface FormatCentsOptions {
   /** 正数是否带 + 号 */
   signed?: boolean;

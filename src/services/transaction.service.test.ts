@@ -1,7 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import { createQueryChain, createRealtimeChannel, queryError } from '@/test/supabase-mock';
 
-import { subscribeTransactions, transactionService } from './transaction.service';
+import { subscribeTransactions, subscribeWalletTransactions, transactionService } from './transaction.service';
 
 const fromMock = supabase.from as unknown as jest.Mock;
 const channelMock = supabase.channel as unknown as jest.Mock;
@@ -179,5 +179,120 @@ describe('subscribeTransactions', () => {
     const topics = channelMock.mock.calls.map((call) => call[0]);
     expect(topics).toHaveLength(2);
     expect(topics[0]).not.toBe(topics[1]);
+  });
+});
+
+describe('钱包关联流水查询与转账写入', () => {
+  afterEach(() => {
+    fromMock.mockReset();
+    channelMock.mockReset();
+    removeChannelMock.mockClear();
+  });
+
+  it('create 写入 entryType / walletId / toWalletId，缺省按 normal + null 处理', async () => {
+    const chain = createQueryChain({ data: { ...row, entry_type: 'transfer', category_id: null, wallet_id: 'alipay', to_wallet_id: 'credit' }, error: null });
+    fromMock.mockReturnValue(chain);
+    await transactionService.create(
+      {
+        ledgerId: 'l1',
+        categoryId: null,
+        entryType: 'transfer',
+        walletId: 'alipay',
+        toWalletId: 'credit',
+        kind: 'expense',
+        amount: 5000,
+        currency: 'CNY',
+        tagNames: [],
+        note: '',
+        attributes: { reimbursement: false },
+        images: [],
+        occurredAt: '2026-12-20T04:00:00.000Z',
+      },
+      'u1',
+    );
+    expect(chain.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        category_id: null,
+        entry_type: 'transfer',
+        wallet_id: 'alipay',
+        to_wallet_id: 'credit',
+      }),
+    );
+
+    await transactionService.create(
+      {
+        ledgerId: 'l1',
+        categoryId: 'c1',
+        kind: 'expense',
+        amount: 100,
+        currency: 'CNY',
+        tagNames: [],
+        note: '',
+        attributes: { reimbursement: false },
+        images: [],
+        occurredAt: '2026-12-20T04:00:00.000Z',
+      },
+      'u1',
+    );
+    expect(chain.insert).toHaveBeenLastCalledWith(
+      expect.objectContaining({ entry_type: 'normal', wallet_id: null, to_wallet_id: null }),
+    );
+  });
+
+  it('update 支持把 walletId / toWalletId 置 null（解除关联钱包）', async () => {
+    const chain = createQueryChain({ data: null, error: null });
+    fromMock.mockReturnValue(chain);
+    await transactionService.update('t1', { walletId: null, toWalletId: null, categoryId: null });
+    expect(chain.update).toHaveBeenCalledWith({
+      wallet_id: null,
+      to_wallet_id: null,
+      category_id: null,
+    });
+  });
+
+  it('listWalletEntries 只查本人且关联任一钱包字段的流水', async () => {
+    const chain = createQueryChain({ data: [row], error: null });
+    fromMock.mockReturnValue(chain);
+    const list = await transactionService.listWalletEntries('u1', '2026-12-01T00:00:00.000Z');
+    expect(chain.eq).toHaveBeenCalledWith('created_by', 'u1');
+    expect(chain.or).toHaveBeenCalledWith('wallet_id.not.is.null,to_wallet_id.not.is.null');
+    expect(chain.gte).toHaveBeenCalledWith('occurred_at', '2026-12-01T00:00:00.000Z');
+    expect(list[0].id).toBe('t1');
+  });
+
+  it('listWalletEntries 失败抛出中文文案；getById 不存在时返回 null', async () => {
+    fromMock.mockReturnValue(createQueryChain(queryError('boom')));
+    await expect(
+      transactionService.listWalletEntries('u1', '2026-12-01T00:00:00.000Z'),
+    ).rejects.toThrow('钱包流水加载失败');
+
+    fromMock.mockReturnValue(createQueryChain({ data: null, error: null }));
+    expect(await transactionService.getById('missing')).toBeNull();
+
+    fromMock.mockReturnValue(createQueryChain({ data: row, error: null }));
+    const found = await transactionService.getById('t1');
+    expect(found?.id).toBe('t1');
+  });
+
+  it('subscribeWalletTransactions 按 created_by 过滤且 topic 唯一', () => {
+    const ch1 = createRealtimeChannel();
+    const ch2 = createRealtimeChannel();
+    channelMock.mockReturnValueOnce(ch1).mockReturnValueOnce(ch2);
+    const onUpsert = jest.fn();
+    const cleanup = subscribeWalletTransactions('u1', { onUpsert });
+    subscribeWalletTransactions('u1', { onUpsert });
+
+    expect(ch1.on).toHaveBeenCalledWith(
+      'postgres_changes',
+      expect.objectContaining({ table: 'transactions', filter: 'created_by=eq.u1' }),
+      expect.any(Function),
+    );
+    expect(channelMock.mock.calls[0][0]).not.toBe(channelMock.mock.calls[1][0]);
+
+    ch1.on.mock.calls[0][2]({ eventType: 'INSERT', new: { ...row, wallet_id: 'cash' } });
+    expect(onUpsert).toHaveBeenCalledWith(expect.objectContaining({ id: 't1', walletId: 'cash' }));
+
+    cleanup();
+    expect(removeChannelMock).toHaveBeenCalledWith(ch1);
   });
 });

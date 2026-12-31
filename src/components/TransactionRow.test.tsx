@@ -9,6 +9,7 @@ const tx: Transaction = {
   id: 't1',
   ledgerId: 'l1',
   categoryId: 'c1',
+  entryType: 'normal', walletId: null, toWalletId: null,
   kind: 'expense',
   amount: 236800,
   currency: 'CNY',
@@ -163,5 +164,46 @@ describe('TransactionRow', () => {
 
     const amount = screen.getByText('¥2,368.00');
     expect(StyleSheet.flatten(amount.props.style).textDecorationLine).toBeUndefined();
+  });
+
+  it('转账展示流向与无正负号金额，不显示标签或报销标记', () => {
+    render(
+      <TransactionRow
+        transaction={{
+          ...tx,
+          entryType: 'transfer',
+          categoryId: null,
+          tagNames: [],
+          walletId: 'debit',
+          toWalletId: 'credit',
+          amount: 300000,
+        }}
+        categoryName="未知分类"
+        iconKey="ellipsis-horizontal"
+      />,
+    );
+    expect(screen.getByText('储蓄卡 → 信用卡')).toBeTruthy();
+    expect(screen.getByText('¥3,000.00')).toBeTruthy();
+    expect(screen.getByText('转账')).toBeTruthy();
+    expect(screen.queryByText('未知分类')).toBeNull();
+  });
+
+  it('余额调整标题固定为「余额调整」并按方向带正负号', () => {
+    render(
+      <TransactionRow
+        transaction={{
+          ...tx,
+          entryType: 'adjustment',
+          categoryId: null,
+          walletId: 'alipay',
+          kind: 'expense',
+          amount: 2000,
+        }}
+        categoryName="未知分类"
+        iconKey="wallet"
+      />,
+    );
+    expect(screen.getByText('余额调整')).toBeTruthy();
+    expect(screen.getByText('-¥20.00')).toBeTruthy();
   });
 });

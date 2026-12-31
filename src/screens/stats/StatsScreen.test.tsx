@@ -50,6 +50,7 @@ const route = {} as never;
 const transaction = (partial: Partial<Transaction> & { id: string }): Transaction => ({
   ledgerId: 'l1',
   categoryId: 'c1',
+  entryType: 'normal', walletId: null, toWalletId: null,
   kind: 'expense',
   amount: 500,
   currency: 'CNY',
@@ -79,7 +80,7 @@ describe('StatsScreen', () => {
         [`l1::period::${period.key}`]: {
           status: 'ready',
           transactions: [
-            transaction({ id: 't1', amount: 500, categoryId: 'c1', createdBy: 'u1' }),
+            transaction({ id: 't1', amount: 500, categoryId: 'c1', entryType: 'normal', walletId: null, toWalletId: null, createdBy: 'u1' }),
             transaction({
               id: 't2',
               amount: 1000,

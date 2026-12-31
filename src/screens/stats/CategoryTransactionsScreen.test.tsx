@@ -41,6 +41,7 @@ const PERIOD_KEY = `${START}_${END}`;
 const transaction = (partial: Partial<Transaction> & { id: string }): Transaction => ({
   ledgerId: 'l1',
   categoryId: 'c1',
+  entryType: 'normal', walletId: null, toWalletId: null,
   kind: 'expense',
   amount: 100,
   currency: 'CNY',

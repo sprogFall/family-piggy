@@ -94,3 +94,28 @@ describe('useSettingsStore', () => {
     expect(useSettingsStore.getState().amountsHidden).toBe(false);
   });
 });
+
+describe('默认钱包记忆', () => {
+  const WALLET_KEY = 'settings:wallet';
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    useSettingsStore.setState({ wallet: 'credit' });
+  });
+
+  it('默认选中信用卡，setWallet 持久化并在 hydrate 恢复', async () => {
+    expect(useSettingsStore.getState().wallet).toBe('credit');
+    useSettingsStore.getState().setWallet('wechat');
+    await Promise.resolve();
+    expect(await AsyncStorage.getItem(WALLET_KEY)).toBe('wechat');
+
+    useSettingsStore.setState({ wallet: 'cash' });
+    await useSettingsStore.getState().hydrate();
+    expect(useSettingsStore.getState().wallet).toBe('wechat');
+  });
+
+  it('hydrate 遇到非法钱包值回落默认信用卡', async () => {
+    await AsyncStorage.setItem(WALLET_KEY, 'not-a-wallet');
+    await useSettingsStore.getState().hydrate();
+    expect(useSettingsStore.getState().wallet).toBe('credit');
+  });
+});

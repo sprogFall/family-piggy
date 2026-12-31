@@ -8,6 +8,7 @@ const tx: Transaction = {
   id: 't1',
   ledgerId: 'l1',
   categoryId: 'c1',
+  entryType: 'normal', walletId: null, toWalletId: null,
   kind: 'expense',
   amount: 236800,
   currency: 'CNY',

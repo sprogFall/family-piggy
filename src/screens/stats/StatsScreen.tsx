@@ -24,6 +24,7 @@ import {
   type DistributionMode,
 } from '@/domain/statement';
 import { useActiveFamilyMembers, useActiveLedger, useCategoryOf } from '@/hooks/useActiveLedgerData';
+import { isNormalTransaction } from '@/domain/wallet';
 import type { RootStackParamList, TabParamList } from '@/navigation/types';
 import { useCategoryStore } from '@/stores/category.store';
 import {
@@ -87,7 +88,10 @@ export const StatsScreen = ({ navigation }: Props) => {
   }, [distributionMode, memberId, period.key]);
 
   const memberTransactions = useMemo(
-    () => (memberId ? transactions.filter((tx) => tx.createdBy === memberId) : transactions),
+    () =>
+      transactions.filter(
+        (tx) => isNormalTransaction(tx) && (!memberId || tx.createdBy === memberId),
+      ),
     [memberId, transactions],
   );
   const currency = useMemo(() => dominantCurrency(memberTransactions), [memberTransactions]);

@@ -30,6 +30,7 @@ export const CATEGORY_VISUALS: Record<string, CategoryVisual> = {
   star: { icon: 'star', color: '#F5A623' },
   pricetag: { icon: 'pricetag', color: '#7E57C2' },
   'ellipsis-horizontal': { icon: 'ellipsis-horizontal', color: '#9E9E9E' },
+  'swap-horizontal': { icon: 'swap-horizontal', color: '#5C6BC0' },
 };
 
 /** 图标选择器可选列表 */
@@ -57,3 +58,15 @@ export const ICON_CHOICES: string[] = [
 
 export const categoryVisual = (key: string, fallbackColor: string): CategoryVisual =>
   CATEGORY_VISUALS[key] ?? { icon: 'ellipse', color: fallbackColor };
+
+/** 固定 5 钱包桶的展示图标与主题色（与 theme/icons 分类视觉一致收敛管理） */
+export const WALLET_VISUALS: Record<
+  import('@/domain/wallet').WalletKind,
+  CategoryVisual
+> = {
+  alipay: { icon: 'logo-alipay', color: '#1677FF' },
+  wechat: { icon: 'logo-wechat', color: '#07C160' },
+  credit: { icon: 'card', color: '#FA5151' },
+  debit: { icon: 'wallet', color: '#00B578' },
+  cash: { icon: 'cash', color: '#F5A623' },
+};

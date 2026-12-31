@@ -1,10 +1,26 @@
 /** 领域类型（与数据库解耦，金额单位一律为“分”） */
 
 import type { CurrencyCode } from '@/domain/currency';
+import type { WalletKind } from '@/domain/wallet';
 
 export type LedgerType = 'personal' | 'family';
 export type TxKind = 'expense' | 'income';
 export type FamilyRole = 'owner' | 'member';
+
+/**
+ * 流水形态：normal=普通收支（计入收支统计/预算），
+ * transfer=钱包间转账（不计收支，只转移余额），adjustment=钱包余额校准（不计收支，只拉平余额）。
+ */
+export type TransactionEntryType = 'normal' | 'transfer' | 'adjustment';
+
+/** 个人钱包桶的期初配置（固定 5 桶；未配置行时默认期初余额 0） */
+export interface UserWallet {
+  kind: WalletKind;
+  /** 期初余额（分），信用卡欠款以负数表示 */
+  initialBalance: number;
+  /** 期初时间点 ISO：只统计不早于该时间的本桶流水 */
+  initialAt: string;
+}
 
 export const KIND_LABEL: Record<TxKind, string> = {
   expense: '支出',
@@ -83,7 +99,14 @@ export interface TransactionAttributes {
 export interface Transaction {
   id: string;
   ledgerId: string;
-  categoryId: string;
+  /** 普通收支必填；转账与余额校准为 null */
+  categoryId: string | null;
+  /** 流水形态；本地旧快照可能缺失该字段，读取方按 normal 兜底 */
+  entryType: TransactionEntryType;
+  /** 关联的个人钱包桶：普通收支/校准为变动桶，转账为转出桶；null 表示未关联钱包 */
+  walletId: WalletKind | null;
+  /** 转入钱包桶（仅转账非空） */
+  toWalletId: WalletKind | null;
   kind: TxKind;
   /** 金额，单位：该币种的最小单位（人民币/美元为分） */
   amount: number;
@@ -104,7 +127,10 @@ export interface Transaction {
 
 export interface CreateTransactionInput {
   ledgerId: string;
-  categoryId: string;
+  categoryId: string | null;
+  entryType?: TransactionEntryType;
+  walletId?: WalletKind | null;
+  toWalletId?: WalletKind | null;
   kind: TxKind;
   amount: number;
   currency: CurrencyCode;
@@ -116,7 +142,10 @@ export interface CreateTransactionInput {
 }
 
 export interface UpdateTransactionInput {
-  categoryId?: string;
+  categoryId?: string | null;
+  entryType?: TransactionEntryType;
+  walletId?: WalletKind | null;
+  toWalletId?: WalletKind | null;
   kind?: TxKind;
   amount?: number;
   currency?: CurrencyCode;

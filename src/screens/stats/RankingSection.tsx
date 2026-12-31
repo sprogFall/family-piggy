@@ -44,7 +44,7 @@ export const RankingSection = ({
                 <Text style={styles.index}>{index + 1}</Text>
                 <View style={styles.info}>
                   <Text style={styles.category} numberOfLines={1}>
-                    {categoryOf(tx.categoryId)?.name ?? '未知分类'}
+                    {tx.categoryId !== null ? (categoryOf(tx.categoryId)?.name ?? '未知分类') : '未知分类'}
                   </Text>
                   <Text style={styles.meta} numberOfLines={1}>
                     {dayKeyOf(tx.occurredAt)}

@@ -5,6 +5,7 @@ import { timeLabelOf } from '@/domain/dates';
 import { MAX_TRANSACTION_IMAGES } from '@/domain/transaction-images';
 import { formatMoney } from '@/domain/money';
 import { isReimbursed } from '@/domain/reimbursement';
+import { WALLET_META } from '@/domain/wallet';
 import type { Transaction } from '@/types/domain';
 import { makeStyles, fontSize, space } from '@/theme';
 
@@ -31,22 +32,41 @@ export const TransactionRow = ({
   onPress,
 }: Props) => {
   const styles = useStyles();
+  const isTransfer = transaction.entryType === 'transfer';
+  const isAdjustment = transaction.entryType === 'adjustment';
   const isIncome = transaction.kind === 'income';
-  const reimbursed = isReimbursed(transaction);
+  const reimbursed = !isTransfer && !isAdjustment && isReimbursed(transaction);
+
+  const walletName = transaction.walletId ? WALLET_META[transaction.walletId].label : '';
+  const fromName = transaction.walletId ? WALLET_META[transaction.walletId].label : '?';
+  const toName = transaction.toWalletId ? WALLET_META[transaction.toWalletId].label : '?';
+  const title = isTransfer
+    ? `${fromName} → ${toName}`
+    : isAdjustment
+      ? '余额调整'
+      : categoryName;
+
+  const amountCents = isAdjustment && !isIncome ? -transaction.amount : transaction.amount;
+  const amountText = isTransfer
+    ? formatMoney(transaction.amount, transaction.currency)
+    : formatMoney(amountCents, transaction.currency, { signed: isIncome });
+
   const sub = [
+    isTransfer ? '转账' : walletName,
     showTime ? timeLabelOf(transaction.occurredAt) : '',
     transaction.note,
-    reimbursed ? '已报销' : transaction.attributes.reimbursement ? '可报销' : '',
+    reimbursed ? '已报销' : transaction.attributes.reimbursement && !isTransfer ? '可报销' : '',
     createdByName ?? '',
   ]
     .filter((part) => part !== '')
     .join(' · ');
+  const effectiveIconKey = isTransfer ? 'swap-horizontal' : isAdjustment ? 'wallet' : iconKey;
   return (
     <Pressable style={styles.row} onPress={onPress} disabled={!onPress}>
-      <CategoryIcon iconKey={iconKey} size={38} />
+      <CategoryIcon iconKey={effectiveIconKey} size={38} />
       <View style={styles.center}>
         <Text style={styles.name} numberOfLines={1}>
-          {categoryName}
+          {title}
           {tagNames.length > 0 ? (
             <Text style={styles.inlineTags}>[{tagNames.join(',')}]</Text>
           ) : null}
@@ -74,7 +94,7 @@ export const TransactionRow = ({
           reimbursed ? styles.reimbursedAmount : null,
         ]}
       >
-        {formatMoney(transaction.amount, transaction.currency, { signed: isIncome })}
+        {amountText}
       </Text>
     </Pressable>
   );

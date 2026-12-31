@@ -17,6 +17,8 @@ interface Props {
   onNoteChange: (value: string) => void;
   reimbursement: boolean;
   onReimbursementChange: (value: boolean) => void;
+  /** 是否展示报销开关（转账等非收支类型传 false），默认 true */
+  showReimbursement?: boolean;
   /** 定时记账开关；未传时不展示该类型 */
   recurring?: boolean;
   onRecurringChange?: (value: boolean) => void;
@@ -39,6 +41,7 @@ export const TransactionExtrasFields = ({
   onNoteChange,
   reimbursement,
   onReimbursementChange,
+  showReimbursement = true,
   recurring = false,
   onRecurringChange,
   recurringScheduleLabel,
@@ -77,9 +80,11 @@ export const TransactionExtrasFields = ({
 
   return (
     <View style={styles.container}>
+      {showReimbursement || onRecurringChange ? (
       <View style={styles.section}>
         <Text style={styles.sectionLabel}>记账类型</Text>
         <View style={styles.typeChipRow}>
+          {showReimbursement ? (
           <Pressable
             accessibilityRole="checkbox"
             accessibilityLabel="报销"
@@ -94,6 +99,7 @@ export const TransactionExtrasFields = ({
               报销
             </Text>
           </Pressable>
+          ) : null}
 
           {onRecurringChange ? (
             <Pressable
@@ -120,6 +126,7 @@ export const TransactionExtrasFields = ({
           </Text>
         ) : null}
       </View>
+      ) : null}
 
       <View style={styles.section}>
         <Text style={styles.sectionLabel}>备注</Text>

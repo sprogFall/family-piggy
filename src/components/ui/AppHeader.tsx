@@ -20,7 +20,7 @@ export const AppHeader = ({ title, onBack, right }: Props) => {
       <View style={styles.row}>
         <View style={styles.side}>
           {onBack ? (
-            <Pressable hitSlop={12} onPress={onBack}>
+            <Pressable accessibilityRole="button" accessibilityLabel="返回" hitSlop={12} onPress={onBack}>
               <Ionicons name="chevron-back" size={24} color={colors.text} />
             </Pressable>
           ) : null}

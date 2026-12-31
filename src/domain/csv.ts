@@ -140,7 +140,14 @@ export const transactionToDraft = (
 ): CsvDraft => ({
   occurredAt: formatDateTimeCN(tx.occurredAt),
   kind: tx.kind,
-  categoryName: categoryNameOf(tx.categoryId),
+  categoryName:
+    tx.entryType === 'transfer'
+      ? '转账'
+      : tx.entryType === 'adjustment'
+        ? '余额调整'
+        : tx.categoryId !== null
+          ? categoryNameOf(tx.categoryId)
+          : '未知分类',
   tagName: tx.tagNames.filter((name) => name !== '').join('/'),
   note: tx.note,
   amountCents: tx.amount,

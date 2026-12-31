@@ -16,6 +16,7 @@ import { useSettingsStore } from '@/stores/settings.store';
 import { useTagStore } from '@/stores/tag.store';
 import { useThemeStore } from '@/stores/theme.store';
 import { useTransactionStore } from '@/stores/transaction.store';
+import { useWalletStore } from '@/stores/wallet.store';
 import { useCategoryStore } from '@/stores/category.store';
 import { toColorScheme, useColors } from '@/theme';
 
@@ -59,6 +60,7 @@ export default function App() {
     if (status === 'signedOut') {
       useLedgerStore.getState().reset();
       useTransactionStore.getState().reset();
+      useWalletStore.getState().reset();
       useCategoryStore.getState().reset();
       useRecurringRuleStore.getState().reset();
       useTagStore.getState().reset();

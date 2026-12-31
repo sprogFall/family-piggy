@@ -14,6 +14,7 @@ export const createQueryChain = (result: unknown = { data: null, error: null }):
     'delete',
     'eq',
     'neq',
+    'or',
     'in',
     'gte',
     'lte',

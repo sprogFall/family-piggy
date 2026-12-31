@@ -13,6 +13,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { ErrorBanner, ErrorState } from '@/components/ErrorState';
 import { LedgerSwitcherSheet } from '@/components/LedgerSwitcherSheet';
 import { SummaryCard } from '@/components/SummaryCard';
+import { WalletCard } from '@/components/WalletCard';
 import { LoadingView } from '@/components/ui/LoadingView';
 import { MonthPickerSheet } from '@/components/ui/MonthPickerSheet';
 import { PromptModal } from '@/components/ui/PromptModal';
@@ -20,14 +21,23 @@ import { ScreenTopBar } from '@/components/ui/ScreenTopBar';
 import { dominantCurrency } from '@/domain/currency';
 import { currentMonth, monthKey, monthLabel, type MonthRef } from '@/domain/dates';
 import { formatMoney } from '@/domain/money';
-import { breakdownWithOther, monthSummary, scopeToCurrency, trendByDay } from '@/domain/statement';
+import {
+  breakdownWithOther,
+  monthSummary,
+  onlyNormalTransactions,
+  scopeToCurrency,
+  trendByDay,
+} from '@/domain/statement';
+import { computeWalletBalances, netWalletAssets } from '@/domain/wallet';
 import { useActiveLedger, useCategoryOf, useMonthTransactions } from '@/hooks/useActiveLedgerData';
+import { useAuthStore } from '@/stores/auth.store';
 import { showAlert } from '@/lib/alert';
 import { getErrorMessage } from '@/lib/errors';
 import type { RootStackParamList, TabParamList } from '@/navigation/types';
 import { useCategoryStore } from '@/stores/category.store';
 import { useLedgerStore } from '@/stores/ledger.store';
 import { selectMonthBucket, useTransactionStore } from '@/stores/transaction.store';
+import { useWalletStore } from '@/stores/wallet.store';
 import { makeStyles, CHART_PALETTE, useColors, fontSize, radius, space } from '@/theme';
 
 type Props = CompositeScreenProps<
@@ -54,6 +64,11 @@ export const HomeScreen = ({ navigation }: Props) => {
   const subscribe = useTransactionStore((state) => state.subscribe);
   const loadCategories = useCategoryStore((state) => state.load);
   const createPersonalLedger = useLedgerStore((state) => state.createPersonalLedger);
+  const sessionUserId = useAuthStore((state) => state.session?.user.id);
+  const initialWallets = useWalletStore((state) => state.wallets);
+  const walletEntries = useWalletStore((state) => state.entries);
+  const loadWallets = useWalletStore((state) => state.load);
+  const subscribeWallets = useWalletStore((state) => state.subscribe);
 
   const monthKeyValue = monthKey(month);
   const loadingInitial =
@@ -70,18 +85,25 @@ export const HomeScreen = ({ navigation }: Props) => {
       if (!ledger) return undefined;
       void loadMonth(ledger.id, month);
       void loadCategories(ledger.id);
-      return subscribe(ledger.id);
+      if (sessionUserId) void loadWallets(sessionUserId);
+      const unsubTransactions = subscribe(ledger.id);
+      const unsubWallets = sessionUserId ? subscribeWallets(sessionUserId) : undefined;
+      return () => {
+        unsubTransactions();
+        unsubWallets?.();
+      };
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [ledger?.id, monthKeyValue]),
+    }, [ledger?.id, monthKeyValue, sessionUserId]),
   );
 
-  /** 汇总 / 占比 / 趋势都只统计主币种：不同币种的最小单位不可直接相加 */
+  /** 汇总 / 占比 / 趋势都只统计普通收支的主币种：转账与校准不算收支，不跨币种相加 */
   const { currency, foreignCount, summary, trendPoints, breakdownItems } = useMemo(() => {
-    const base = dominantCurrency(transactions);
-    const scoped = scopeToCurrency(transactions, base);
+    const normalTransactions = onlyNormalTransactions(transactions);
+    const base = dominantCurrency(normalTransactions);
+    const scoped = scopeToCurrency(normalTransactions, base);
     return {
       currency: base,
-      foreignCount: transactions.length - scoped.length,
+      foreignCount: normalTransactions.length - scoped.length,
       summary: monthSummary(scoped, base),
       trendPoints: trendByDay(scoped, month, base),
       breakdownItems: breakdownWithOther(
@@ -91,6 +113,11 @@ export const HomeScreen = ({ navigation }: Props) => {
       ),
     };
   }, [transactions, month, categoryOf]);
+
+  const walletBalances = useMemo(
+    () => computeWalletBalances(sessionUserId ?? '', initialWallets, walletEntries),
+    [sessionUserId, initialWallets, walletEntries],
+  );
 
   return (
     <View style={styles.container}>
@@ -130,6 +157,14 @@ export const HomeScreen = ({ navigation }: Props) => {
                 另有 {foreignCount} 笔外币记录未计入本月汇总
               </Text>
             ) : null}
+
+            <WalletCard
+              balances={walletBalances}
+              netAssets={netWalletAssets(walletBalances)}
+              hasInitialConfig={initialWallets.length > 0}
+              onPressWallet={(kind) => navigation.navigate('WalletDetail', { kind })}
+              onPressTransfer={() => navigation.navigate('AddTransaction', { initialTab: 'transfer' })}
+            />
 
             <View style={styles.card}>
               <Text style={styles.cardTitle}>本月收支趋势</Text>

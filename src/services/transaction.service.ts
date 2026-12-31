@@ -18,12 +18,39 @@ export const transactionService = {
     return (data as TransactionRow[]).map(toTransaction);
   },
 
+  /** 按 ID 回源查询单条流水（跨账本打开钱包明细等本地缓存未命中场景） */
+  async getById(id: string): Promise<Transaction | null> {
+    const { data, error } = await supabase
+      .from('transactions')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
+    if (error) throw new Error('账单加载失败');
+    return data ? toTransaction(data as TransactionRow) : null;
+  },
+
+  /** 拉取本人自 sinceISO 起关联了钱包桶的全部流水（跨个人与家庭账本） */
+  async listWalletEntries(userId: string, sinceISO: string): Promise<Transaction[]> {
+    const { data, error } = await supabase
+      .from('transactions')
+      .select('*')
+      .eq('created_by', userId)
+      .or('wallet_id.not.is.null,to_wallet_id.not.is.null')
+      .gte('occurred_at', sinceISO)
+      .order('occurred_at', { ascending: false });
+    if (error) throw new Error('钱包流水加载失败');
+    return (data as TransactionRow[]).map(toTransaction);
+  },
+
   async create(input: CreateTransactionInput, createdBy: string): Promise<Transaction> {
     const { data, error } = await supabase
       .from('transactions')
       .insert({
         ledger_id: input.ledgerId,
         category_id: input.categoryId,
+        entry_type: input.entryType ?? 'normal',
+        wallet_id: input.walletId ?? null,
+        to_wallet_id: input.toWalletId ?? null,
         kind: input.kind,
         amount: input.amount,
         currency: input.currency,
@@ -46,6 +73,9 @@ export const transactionService = {
     const rows = inputs.map((input) => ({
       ledger_id: input.ledgerId,
       category_id: input.categoryId,
+      entry_type: input.entryType ?? 'normal',
+      wallet_id: input.walletId ?? null,
+      to_wallet_id: input.toWalletId ?? null,
       kind: input.kind,
       amount: input.amount,
       currency: input.currency,
@@ -63,6 +93,9 @@ export const transactionService = {
   async update(id: string, patch: UpdateTransactionInput): Promise<void> {
     const row: Record<string, unknown> = {};
     if (patch.categoryId !== undefined) row.category_id = patch.categoryId;
+    if (patch.entryType !== undefined) row.entry_type = patch.entryType;
+    if (patch.walletId !== undefined) row.wallet_id = patch.walletId;
+    if (patch.toWalletId !== undefined) row.to_wallet_id = patch.toWalletId;
     if (patch.kind !== undefined) row.kind = patch.kind;
     if (patch.amount !== undefined) row.amount = patch.amount;
     if (patch.currency !== undefined) row.currency = patch.currency;
@@ -112,6 +145,39 @@ export const subscribeTransactions = (
       schema: 'public',
       table: 'transactions',
       filter: `ledger_id=eq.${ledgerId}`,
+    },
+    (payload: RealtimePostgresChangesPayload<TransactionRow>) => {
+      if ((payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') && payload.new) {
+        handlers.onUpsert?.(toTransaction(payload.new as TransactionRow));
+      }
+      if (payload.eventType === 'DELETE' && payload.old) {
+        const old = payload.old as { id?: string };
+        if (old.id) handlers.onDelete?.(old.id);
+      }
+    },
+  );
+  channel.subscribe();
+
+  return () => {
+    void supabase.removeChannel(channel).catch(() => undefined);
+  };
+};
+
+/** 订阅本人全部流水变更（跨账本）：供个人钱包余额实时更新关联记录 */
+export const subscribeWalletTransactions = (
+  userId: string,
+  handlers: RealtimeHandlers,
+): (() => void) => {
+  subscriptionSeq += 1;
+  const channel = supabase.channel(`wallet-transactions-${userId}-${subscriptionSeq}`);
+
+  channel.on(
+    'postgres_changes' as never,
+    {
+      event: '*',
+      schema: 'public',
+      table: 'transactions',
+      filter: `created_by=eq.${userId}`,
     },
     (payload: RealtimePostgresChangesPayload<TransactionRow>) => {
       if ((payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') && payload.new) {

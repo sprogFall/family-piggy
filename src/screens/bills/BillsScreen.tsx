@@ -21,12 +21,14 @@ import { dominantCurrency } from '@/domain/currency';
 import { currentMonth, monthKey, type MonthRef } from '@/domain/dates';
 import { formatMoney } from '@/domain/money';
 import { reimburseExcludedTotal } from '@/domain/reimbursement';
-import { groupByDay, monthSummary, scopeToCurrency } from '@/domain/statement';
+import { groupByDay, monthSummary, onlyNormalTransactions, scopeToCurrency } from '@/domain/statement';
 import {
   filterTransactions,
   type TransactionKindFilterValue,
   type TransactionTypeFilterValue,
+  type TransactionWalletFilterValue,
 } from '@/domain/transaction-filter';
+import { WALLET_KINDS, WALLET_META } from '@/domain/wallet';
 import { showAlert } from '@/lib/alert';
 import { getErrorMessage } from '@/lib/errors';
 import { transactionImageService } from '@/services/transaction-image.service';
@@ -66,6 +68,7 @@ export const BillsScreen = ({ navigation }: Props) => {
   const [typeFilter, setTypeFilter] = useState<TransactionTypeFilterValue>('all');
   const [kindFilter, setKindFilter] = useState<TransactionKindFilterValue>('all');
   const [recorderFilter, setRecorderFilter] = useState<string>('all');
+  const [walletFilter, setWalletFilter] = useState<TransactionWalletFilterValue>('all');
   const [keyword, setKeyword] = useState('');
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [showLedgerSheet, setShowLedgerSheet] = useState(false);
@@ -122,10 +125,11 @@ export const BillsScreen = ({ navigation }: Props) => {
           kind: kindFilter,
           createdBy: recorderFilter,
           keyword,
+          wallet: walletFilter,
         },
         categoryNameOf,
       ),
-    [categoryNameOf, kindFilter, keyword, recorderFilter, transactions, typeFilter],
+    [categoryNameOf, kindFilter, keyword, recorderFilter, transactions, typeFilter, walletFilter],
   );
 
   const confirmDeleteTransaction = (transaction: Transaction) => {
@@ -185,16 +189,18 @@ export const BillsScreen = ({ navigation }: Props) => {
   );
 
   const groups = groupByDay(visibleTransactions);
-  /** 顶部汇总只统计主币种：不同币种的最小单位不可直接相加 */
-  const currency = dominantCurrency(transactions);
-  const summary = monthSummary(transactions, currency);
+  /** 顶部汇总只统计普通收支的主币种：转账与校准不算收支，不同币种不相加 */
+  const normalTransactions = onlyNormalTransactions(transactions);
+  const currency = dominantCurrency(normalTransactions);
+  const summary = monthSummary(normalTransactions, currency);
   /** 已报销支出不计入总消费，单独提示被剔除的金额，避免用户以为统计漏算 */
-  const reimbursedTotal = reimburseExcludedTotal(transactions, currency);
-  const foreignCount = transactions.length - scopeToCurrency(transactions, currency).length;
+  const reimbursedTotal = reimburseExcludedTotal(normalTransactions, currency);
+  const foreignCount = normalTransactions.length - scopeToCurrency(normalTransactions, currency).length;
   const activeFilterCount =
     (typeFilter !== 'all' ? 1 : 0) +
     (kindFilter !== 'all' ? 1 : 0) +
-    (recorderFilter !== 'all' ? 1 : 0);
+    (recorderFilter !== 'all' ? 1 : 0) +
+    (walletFilter !== 'all' ? 1 : 0);
   const hasActiveFilter = activeFilterCount > 0 || keyword.trim() !== '';
 
   return (
@@ -232,6 +238,43 @@ export const BillsScreen = ({ navigation }: Props) => {
           <Text style={styles.filterLabel}>收支类型</Text>
           <SegmentedTabs items={KIND_FILTER_ITEMS} value={kindFilter} onChange={setKindFilter} />
           <TransactionTypeFilter value={typeFilter} onChange={setTypeFilter} />
+          <View style={styles.walletBar}>
+            <Text style={styles.recorderLabel}>钱包</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.recorderScroll}
+              contentContainerStyle={styles.recorderOptions}
+            >
+              {(
+                [
+                  { value: 'all' as const, label: '全部' },
+                  ...WALLET_KINDS.map((k) => ({ value: k, label: WALLET_META[k].label })),
+                ]
+              ).map((option) => {
+                const selected = option.value === walletFilter;
+                return (
+                  <Pressable
+                    key={option.value}
+                    accessibilityRole="button"
+                    accessibilityLabel={`钱包筛选-${option.label}`}
+                    accessibilityState={{ selected }}
+                    style={[styles.filterChip, selected ? styles.filterChipSelected : null]}
+                    onPress={() => setWalletFilter(option.value)}
+                  >
+                    <Text
+                      style={[
+                        styles.filterChipText,
+                        selected ? styles.filterChipTextSelected : null,
+                      ]}
+                    >
+                      {option.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
           {recorderOptions.length > 0 ? (
             <View style={styles.recorderBar}>
               <Text style={styles.recorderLabel}>记录人</Text>
@@ -507,5 +550,11 @@ const useStyles = makeStyles((colors) => ({
     fontSize: fontSize.md,
     fontWeight: '600',
     marginTop: 2,
+  },
+  walletBar: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    paddingHorizontal: space(4),
+    paddingVertical: space(2),
   },
 }));

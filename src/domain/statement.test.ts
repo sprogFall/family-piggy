@@ -16,6 +16,7 @@ import {
 const tx = (partial: Partial<Transaction> & { id: string }): Transaction => ({
   ledgerId: 'l1',
   categoryId: 'c1',
+  entryType: 'normal', walletId: null, toWalletId: null,
   kind: 'expense',
   amount: 100,
   currency: 'CNY',
@@ -312,5 +313,36 @@ describe('trendInRange', () => {
       'CNY',
     );
     expect(points[1]?.expense).toBe(100);
+  });
+});
+
+describe('转账与余额校准不计入收支统计', () => {
+  const mixed = [
+    tx({ id: 'e', kind: 'expense', amount: 1000, categoryId: 'c1' }),
+    tx({ id: 'i', kind: 'income', amount: 5000, categoryId: 'c2' }),
+    tx({ id: 'tr', entryType: 'transfer', categoryId: null, walletId: 'debit', toWalletId: 'credit', kind: 'expense', amount: 2000 }),
+    tx({ id: 'adj', entryType: 'adjustment', categoryId: null, walletId: 'cash', kind: 'income', amount: 3000 }),
+  ];
+
+  it('monthSummary / trendByDay / trendInRange 只汇总 normal 流水', () => {
+    expect(monthSummary(mixed, 'CNY')).toEqual({ expense: 1000, income: 5000, balance: 4000 });
+    const trend = trendByDay(mixed, { year: 2024, month: 5 }, 'CNY');
+    const sumExpense = trend.reduce((s, p) => s + p.expense, 0);
+    const sumIncome = trend.reduce((s, p) => s + p.income, 0);
+    expect(sumExpense).toBe(1000);
+    expect(sumIncome).toBe(5000);
+    const range = trendInRange(mixed, '2024-05-01T00:00:00.000Z', '2024-06-01T00:00:00.000Z', 'CNY');
+    expect(range.reduce((s, p) => s + p.expense, 0)).toBe(1000);
+    expect(range.reduce((s, p) => s + p.income, 0)).toBe(5000);
+  });
+
+  it('groupByDay 小计与 breakdown / distribution 不含转账与校准', () => {
+    const groups = groupByDay(mixed);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].expense).toBe(1000);
+    expect(groups[0].income).toBe(5000);
+    expect(breakdown(mixed, 'expense', categoryNameOf)).toHaveLength(1);
+    expect(breakdown(mixed, 'expense', categoryNameOf)[0].amount).toBe(1000);
+    expect(distribution(mixed, 'all', categoryNameOf)).toHaveLength(2);
   });
 });
