@@ -8,6 +8,7 @@
  * - 报销标记不影响钱包实付：钱确实从桶里出去过，报销到账另记收入/转入。
  */
 
+import { evaluateAmountExpression } from './amount-input';
 import type { CurrencyCode } from './currency';
 import type { Transaction, UserWallet } from '@/types/domain';
 
@@ -138,6 +139,17 @@ export const validateTransfer = (
     return '请输入正确的金额';
   }
   return null;
+};
+
+/** 解析钱包期初/校准输入（支持负数欠款、0 与四则运算表达式），返回带符号整数分；非法返回 null */
+export const parseWalletBalanceExpression = (expression: string): number | null => {
+  const evaluated = evaluateAmountExpression(expression);
+  if (evaluated === null) return null;
+  const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(evaluated);
+  if (!match) return null;
+  const [, sign, yuanText, fenText = ''] = match;
+  const cents = Number(yuanText) * 100 + Number((fenText + '00').slice(0, 2));
+  return sign === '-' ? -cents : cents;
 };
 
 /** 余额校准差额分录：目标高于账面补一笔收入，低于账面补一笔支出；差额为 0 返回 null */

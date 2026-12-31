@@ -6,6 +6,7 @@ import {
   computeWalletBalances,
   earliestInitialAt,
   initialConfigOf,
+  parseWalletBalanceExpression,
   isNormalTransaction,
   isWalletKind,
   netWalletAssets,
@@ -213,5 +214,17 @@ describe('validateTransfer 与 buildAdjustmentDraft', () => {
     expect(buildAdjustmentDraft(10000, 12500)).toEqual({ kind: 'income', amount: 2500 });
     expect(buildAdjustmentDraft(10000, 8000)).toEqual({ kind: 'expense', amount: 2000 });
     expect(buildAdjustmentDraft(10000, 10000)).toBeNull();
+  });
+});
+
+describe('parseWalletBalanceExpression 钱包带符号余额输入', () => {
+  it('支持负数欠款、0 与加减乘除表达式，非法输入返回 null', () => {
+    expect(parseWalletBalanceExpression('-3000')).toBe(-300000);
+    expect(parseWalletBalanceExpression('0')).toBe(0);
+    expect(parseWalletBalanceExpression('-2000+500')).toBe(-150000);
+    expect(parseWalletBalanceExpression('2000+500')).toBe(250000);
+    expect(parseWalletBalanceExpression('')).toBeNull();
+    expect(parseWalletBalanceExpression('-')).toBeNull();
+    expect(parseWalletBalanceExpression('1÷0')).toBeNull();
   });
 });

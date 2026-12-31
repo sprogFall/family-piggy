@@ -31,13 +31,21 @@ const currentOperandOf = (expression: string): string => {
   return expression;
 };
 
-/** 返回按键后的新表达式；非法按键返回原值 */
-export const pressAmountKey = (current: string, key: AmountKey): string => {
+/** 返回按键后的新表达式；非法按键返回原值。allowNegative 仅用于允许负余额的钱包期初/校准 */
+export const pressAmountKey = (
+  current: string,
+  key: AmountKey,
+  options?: { allowNegative?: boolean },
+): string => {
   if (key !== 'backspace' && current.length >= MAX_AMOUNT_EXPRESSION_LENGTH) return current;
   if (key === 'backspace') return current.slice(0, -1);
 
+  const allowNegative = options?.allowNegative === true;
+  // 单独的前导负号不能被其它运算符替换掉；在负号后按运算符也无意义
+  if (current === '-' && isAmountOperator(key)) return '-';
+
   if (isAmountOperator(key)) {
-    if (current === '') return current;
+    if (current === '') return allowNegative && key === '-' ? '-' : current;
     const last = current.slice(-1);
     // 连续按运算符时替换最后一个，避免出现 "12++"
     if (isAmountOperator(last) || last === '.') return `${current.slice(0, -1)}${key}`;
@@ -159,8 +167,11 @@ export const evaluateAmountExpression = (expression: string): string | null => {
   const trimmed = expression.trim();
   if (trimmed === '' || trimmed.length > MAX_AMOUNT_EXPRESSION_LENGTH) return null;
 
-  const tokens = tokenize(trimmed);
+  // 支持前导负号（如信用卡欠款 -1000+200 = -800）：负号只作用于首个操作数
+  const leadingNegative = trimmed.startsWith('-');
+  const tokens = tokenize(leadingNegative ? trimmed.slice(1) : trimmed);
   if (!tokens) return null;
+  if (leadingNegative) tokens[0] = -(tokens[0] as number);
 
   const values: number[] = [];
   const operators: AmountOperator[] = [];

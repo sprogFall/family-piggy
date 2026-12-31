@@ -7,10 +7,11 @@ import { DaySection } from '@/components/DaySection';
 import { EmptyState } from '@/components/EmptyState';
 import { AppHeader } from '@/components/ui/AppHeader';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
-import { PromptModal } from '@/components/ui/PromptModal';
+import { WalletBalanceModal } from '@/components/ui/WalletBalanceModal';
 import { WalletChipsRow } from '@/components/ui/WalletChipsRow';
+import { formatEvaluatedAmount } from '@/domain/amount-input';
 import { WALLET_CURRENCY, WALLET_META, buildAdjustmentDraft, computeWalletBalances, initialConfigOf, walletEntryTransactions } from '@/domain/wallet';
-import { formatCents, formatMoney, parseNonNegativeCents } from '@/domain/money';
+import { formatCents, formatMoney } from '@/domain/money';
 import { groupByDay } from '@/domain/statement';
 import { useActiveLedger } from '@/hooks/useActiveLedgerData';
 import { showAlert } from '@/lib/alert';
@@ -85,33 +86,26 @@ export const WalletDetailScreen = ({ navigation, route }: Props) => {
   const debtCents = kind === 'credit' && balance < 0 ? -balance : 0;
   const repaySource = lastWallet !== 'credit' ? lastWallet : 'debit';
 
+  // 期初与校准都直接填「带符号余额」（负数即欠款），预填当前账面值方便在其基础上改
   const modalInitialValue = useMemo(() => {
     if (modalMode === 'initial') {
-      const value = kind === 'credit' ? Math.abs(initialConfig.initialBalance) : initialConfig.initialBalance;
-      return formatCents(Math.max(value, 0), { thousands: false });
+      return formatEvaluatedAmount(formatCents(initialConfig.initialBalance, { thousands: false }));
     }
     if (modalMode === 'calibrate') {
-      return formatCents(Math.max(debtCents || balance, 0), { thousands: false });
+      return formatEvaluatedAmount(formatCents(balance, { thousands: false }));
     }
     return '';
-  }, [balance, debtCents, initialConfig.initialBalance, kind, modalMode]);
+  }, [balance, initialConfig.initialBalance, modalMode]);
 
-  const submitModal = (value: string) => {
-    const cents = parseNonNegativeCents(value);
-    if (cents === null) {
-      showAlert('提示', '请输入正确的金额（元）');
-      return;
-    }
+  const submitModal = (cents: number) => {
     if (modalMode === 'initial') {
-      const signed = kind === 'credit' ? -cents : cents;
-      void setInitialBalance(kind, signed)
+      void setInitialBalance(kind, cents)
         .then(() => showToast('期初设置已保存'))
         .catch((error: unknown) => showAlert('保存失败', getErrorMessage(error)));
       return;
     }
     if (modalMode === 'calibrate') {
-      const targetSigned = kind === 'credit' ? -cents : cents;
-      const draft = buildAdjustmentDraft(balance, targetSigned);
+      const draft = buildAdjustmentDraft(balance, cents);
       if (!draft) {
         showToast('账面与实际一致，无需调整');
         return;
@@ -177,10 +171,10 @@ export const WalletDetailScreen = ({ navigation, route }: Props) => {
 
         <View style={styles.summaryCard}>
           <Text style={styles.balanceLabel}>
-            {kind === 'credit' && balance < 0 ? '当前欠款（人民币）' : '当前余额（人民币）'}
+            {kind === 'credit' ? '当前余额（负数即欠款）' : '当前余额（人民币）'}
           </Text>
-          <Text style={[styles.balanceValue, balance < 0 && kind !== 'credit' ? styles.negative : null]}>
-            {formatMoney(kind === 'credit' && balance < 0 ? -balance : balance, WALLET_CURRENCY)}
+          <Text style={[styles.balanceValue, balance < 0 ? styles.negative : null]}>
+            {formatMoney(balance, WALLET_CURRENCY)}
           </Text>
           <Text style={styles.initialMeta}>
             {initialWallets.some((w) => w.kind === kind)
@@ -250,20 +244,20 @@ export const WalletDetailScreen = ({ navigation, route }: Props) => {
         )}
       </ScrollView>
 
-      <PromptModal
+      <WalletBalanceModal
         visible={modalMode !== null}
         onClose={() => setModalMode(null)}
         title={
           modalMode === 'initial'
-            ? kind === 'credit'
-              ? '设置期初欠款（元）'
-              : '设置期初余额（元）'
-            : kind === 'credit'
-              ? '校准当前欠款（元）'
-              : '校准当前余额（元）'
+            ? `设置${meta.label}期初余额（元）`
+            : `校准${meta.label}余额（元）`
+        }
+        hint={
+          kind === 'credit'
+            ? '负数即欠款（如 -3000 表示欠 3000 元），可用右侧加减乘除算差额'
+            : '可用右侧加减乘除计算金额'
         }
         initialValue={modalInitialValue}
-        placeholder="0.00"
         onSubmit={submitModal}
       />
     </View>

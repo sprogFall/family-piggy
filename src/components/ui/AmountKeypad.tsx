@@ -17,6 +17,8 @@ interface Props {
   submitLabel?: string;
   /** 记一笔页把提交按钮移到顶部操作区后，键盘只保留金额与运算符 */
   showSubmitButton?: boolean;
+  /** 是否允许首键输入负号（钱包期初/校准欠款场景使用），默认 false */
+  allowNegative?: boolean;
 }
 
 const GRID_KEYS: AmountKey[] = [
@@ -38,6 +40,7 @@ export const AmountKeypad = ({
   submitDisabled = false,
   submitLabel = '完成',
   showSubmitButton = true,
+  allowNegative = false,
 }: Props) => {
   const styles = useStyles();
   const colors = useColors();
@@ -47,9 +50,10 @@ export const AmountKeypad = ({
         {GRID_KEYS.map((key) => (
           <Pressable
             key={key}
-            accessibilityLabel={key === 'backspace' ? 'backspace' : undefined}
+            accessibilityRole="button"
+            accessibilityLabel={key}
             style={({ pressed }) => [styles.key, pressed && styles.keyPressed]}
-            onPress={() => onChange(pressAmountKey(value, key))}
+            onPress={() => onChange(pressAmountKey(value, key, { allowNegative }))}
           >
             {key === 'backspace' ? (
               <Ionicons name="backspace-outline" size={24} color={colors.text} />
@@ -70,7 +74,7 @@ export const AmountKeypad = ({
                 accessibilityRole="button"
                 accessibilityLabel={`operator-${operator}`}
                 style={({ pressed }) => [styles.operatorKey, pressed && styles.keyPressed]}
-                onPress={() => onChange(pressAmountKey(value, operator))}
+                onPress={() => onChange(pressAmountKey(value, operator, { allowNegative }))}
               >
                 <Text style={styles.operatorText}>{operator}</Text>
               </Pressable>

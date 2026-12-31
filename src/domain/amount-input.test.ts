@@ -103,3 +103,28 @@ describe('formatEvaluatedAmount', () => {
     expect(formatEvaluatedAmount('100')).toBe('100');
   });
 });
+
+describe('allowNegative 前导负号支持', () => {
+  it('默认不支持负数（记一笔页行为不变）', () => {
+    expect(pressAmountKey('', '-')).toBe('');
+  });
+
+  it('allowNegative 时允许前导负号、-0 被数字替换、单负号不被其他运算符替换', () => {
+    expect(pressAmountKey('', '-', { allowNegative: true })).toBe('-');
+    expect(pressAmountKey('-', '3', { allowNegative: true })).toBe('-3');
+    expect(pressAmountKey('-0', '5', { allowNegative: true })).toBe('-5');
+    expect(pressAmountKey('-', '+', { allowNegative: true })).toBe('-');
+    expect(pressAmountKey('-', '-', { allowNegative: true })).toBe('-');
+    expect(pressAmountKey('-12', '+', { allowNegative: true })).toBe('-12+');
+    expect(pressAmountKey('-', 'backspace', { allowNegative: true })).toBe('');
+  });
+
+  it('evaluateAmountExpression 支持前导负号且按标准优先级求值', () => {
+    expect(evaluateAmountExpression('-3000')).toBe('-3000.00');
+    expect(evaluateAmountExpression('-1000+200')).toBe('-800.00');
+    expect(evaluateAmountExpression('-1000-200')).toBe('-1200.00');
+    expect(evaluateAmountExpression('-1000×2')).toBe('-2000.00');
+    expect(evaluateAmountExpression('-')).toBeNull();
+    expect(evaluateAmountExpression('--100')).toBeNull();
+  });
+});

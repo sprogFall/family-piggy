@@ -122,10 +122,10 @@ describe('WalletDetailScreen', () => {
     useToastStore.getState().hide();
   });
 
-  it('信用卡显示当前欠款与账户间往来明细，不重复计成支出', () => {
+  it('信用卡直接以负数显示当前余额（欠款为负），明细不重复计成支出', () => {
     renderDetail('credit');
-    expect(screen.getByText('当前欠款（人民币）')).toBeTruthy();
-    expect(screen.getAllByText('¥200.00').length).toBeGreaterThan(0);
+    expect(screen.getByText('当前余额（负数即欠款）')).toBeTruthy();
+    expect(screen.getByText('-¥200.00')).toBeTruthy();
     expect(screen.getByText('关联流水（2）')).toBeTruthy();
     expect(screen.getByText('储蓄卡 → 信用卡')).toBeTruthy();
     expect(screen.queryByText('余额调整')).toBeNull();
@@ -156,9 +156,13 @@ describe('WalletDetailScreen', () => {
     renderDetail('credit');
 
     fireEvent.press(screen.getByText('校准'));
-    const input = screen.getByPlaceholderText('0.00');
-    fireEvent.changeText(input, '150');
-    fireEvent.press(screen.getByText('确定'));
+    // 预填值是 -200（4 字符），退格清空后用计算器键盘输入 -150（负数即欠款）
+    for (let i = 0; i < 4; i++) fireEvent.press(screen.getByLabelText('backspace'));
+    fireEvent.press(screen.getByLabelText('operator--'));
+    fireEvent.press(screen.getByLabelText('1'));
+    fireEvent.press(screen.getByLabelText('5'));
+    fireEvent.press(screen.getByLabelText('0'));
+    fireEvent.press(screen.getByLabelText('确定'));
 
     await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
     expect(createMock.mock.calls[0][0]).toMatchObject({
@@ -168,14 +172,23 @@ describe('WalletDetailScreen', () => {
       kind: 'income',
       amount: 5000,
     });
-    await waitFor(() => expect(screen.getAllByText('¥150.00').length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getByText('-¥150.00')).toBeTruthy());
   });
 
-  it('设置期初余额写入 user_wallets 并触发刷新', async () => {
+  it('设置期初余额用计算器键盘算表达式并写入 user_wallets', async () => {
     renderDetail('alipay');
     fireEvent.press(screen.getByText('期初'));
-    fireEvent.changeText(screen.getByPlaceholderText('0.00'), '888.88');
-    fireEvent.press(screen.getByText('确定'));
+    for (let i = 0; i < 3; i++) fireEvent.press(screen.getByLabelText('backspace'));
+    fireEvent.press(screen.getByLabelText('8'));
+    fireEvent.press(screen.getByLabelText('0'));
+    fireEvent.press(screen.getByLabelText('0'));
+    fireEvent.press(screen.getByLabelText('operator-+'));
+    fireEvent.press(screen.getByLabelText('8'));
+    fireEvent.press(screen.getByLabelText('8'));
+    fireEvent.press(screen.getByLabelText('.'));
+    fireEvent.press(screen.getByLabelText('8'));
+    fireEvent.press(screen.getByLabelText('8'));
+    fireEvent.press(screen.getByLabelText('确定'));
 
     await waitFor(() => expect(walletService.upsertInitial).toHaveBeenCalled());
     expect((walletService.upsertInitial as jest.Mock).mock.calls[0][1]).toMatchObject({
